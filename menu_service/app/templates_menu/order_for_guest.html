@@ -1090,7 +1090,7 @@
 
     <script src="/static/api.js"></script>
 
-    <script>
+<script>
 const i18n = {
     cart_items_one: "{{ trans('cart_items_one') | escape }}",
     cart_items_few: "{{ trans('cart_items_few') | escape }}",
@@ -1113,7 +1113,8 @@ const CURRENCY_SYMBOL = "{{ currency_symbol }}";
 const CART_STORAGE_KEY = `restaurant_cart_${SLUG}`;
 const CLIENT_ID_STORAGE_KEY = `restaurant_guest_client_${SLUG}`;
 
-const CART_UPDATE_URL = `/r/${SLUG}/menu/cart/update`;
+const CART_UPDATE_URL = `/menu/cart/update`;
+const CART_CREATE_ORDER_URL = `/menu/cart/create-order/guest`;
 
 const cartContent = document.getElementById("cartContent");
 const cartCount = document.getElementById("cartCount");
@@ -1166,6 +1167,7 @@ function saveCart(cart) {
 
 let cartActionQueue = Promise.resolve();
 let isSubmitting = false;
+let checkoutRequested = false;
 
 function queueCartAction(callback) {
     const task = cartActionQueue.then(callback);
@@ -1330,6 +1332,8 @@ function setQuantityLocal(dishId, quantity) {
 }
 
 async function changeDishQuantity(dishId, difference) {
+    if (checkoutRequested) return;
+
     return queueCartAction(async () => {
         if (isSubmitting) return;
 
@@ -1374,6 +1378,8 @@ async function changeDishQuantity(dishId, difference) {
 }
 
 function addDish(dishId) {
+    if (checkoutRequested) return;
+
     changeDishQuantity(dishId, 1);
 
     const dish = getDishElement(dishId);
@@ -1388,6 +1394,8 @@ function addDish(dishId) {
 }
 
 function removeDish(dishId) {
+    if (checkoutRequested) return;
+
     return queueCartAction(async () => {
         if (isSubmitting) return;
 
@@ -1417,6 +1425,8 @@ function removeDish(dishId) {
 }
 
 async function clearCart() {
+    if (checkoutRequested) return;
+
     return queueCartAction(async () => {
         if (isSubmitting) return;
 
@@ -1606,7 +1616,6 @@ function renderCart() {
         cartContent.appendChild(element);
     });
 
-
     cartContent.querySelectorAll("[data-minus]").forEach(button => {
         button.addEventListener("click", () => {
             changeDishQuantity(
@@ -1616,13 +1625,11 @@ function renderCart() {
         });
     });
 
-
     cartContent.querySelectorAll("[data-plus]").forEach(button => {
         button.addEventListener("click", () => {
             addDish(button.dataset.plus);
         });
     });
-
 
     cartContent.querySelectorAll("[data-remove]").forEach(button => {
         button.addEventListener("click", () => {
@@ -1642,13 +1649,11 @@ document.querySelectorAll(".add-button").forEach(button => {
     });
 });
 
-
 document.querySelectorAll(".quantity-plus").forEach(button => {
     button.addEventListener("click", () => {
         addDish(button.dataset.dishId);
     });
 });
-
 
 document.querySelectorAll(".quantity-minus").forEach(button => {
     button.addEventListener("click", () => {
@@ -1662,7 +1667,7 @@ document.querySelectorAll(".quantity-minus").forEach(button => {
 clearButton.addEventListener("click", () => {
     const cart = getCart();
 
-    if (cart.length === 0) return;
+    if (cart.length === 0 || checkoutRequested) return;
 
     if (confirm(i18n.confirm_clear_cart)) {
         clearCart();
@@ -1670,12 +1675,11 @@ clearButton.addEventListener("click", () => {
 });
 
 checkoutButton.addEventListener("click", async () => {
-    if (isSubmitting) return;
+    if (isSubmitting || checkoutRequested) return;
 
     clearCartError();
 
-    isSubmitting = true;
-
+    checkoutRequested = true;
     checkoutButton.disabled = true;
     checkoutButton.textContent = i18n.creating_order;
 
@@ -1685,31 +1689,14 @@ checkoutButton.addEventListener("click", async () => {
         const cart = getCart();
 
         if (cart.length === 0) {
-            throw new Error(i18n.error_cart_empty);
+            showCartError(i18n.error_cart_empty);
+            return;
         }
 
-        const orderData = {
-            client_id: CLIENT_ID,
-
-            order_items: cart.map(item => ({
-                dish_id: Number(item.dish_id),
-                dish_name: item.dish_name,
-                price: Number(item.price),
-                quantity: Number(item.quantity),
-                is_drink: Boolean(item.is_drink),
-
-                recipe_data: Array.isArray(item.recipe_data)
-                    ? item.recipe_data.map(ingredient => ({
-                        product_id: Number(ingredient.product_id),
-                        quantity: String(ingredient.quantity),
-                        unit: ingredient.unit
-                    }))
-                    : []
-            }))
-        };
+        isSubmitting = true;
 
         const response = await apiFetch(
-            `/r/${SLUG}/orders/create/guest`,
+            CART_CREATE_ORDER_URL,
             {
                 method: "POST",
 
@@ -1717,44 +1704,28 @@ checkoutButton.addEventListener("click", async () => {
                     "Content-Type": "application/json"
                 },
 
-                body: JSON.stringify(orderData)
+                body: JSON.stringify({
+                    client_id: CLIENT_ID
+                })
             }
         );
 
-        if (!response.ok) {
-            let message = i18n.error_checkout;
+        let data;
 
-            try {
-                const errorData = await response.json();
+        try {
+            data = await response.json();
+        } catch {
+            data = null;
+        }
 
-                if (typeof errorData?.detail === "string") {
-                    message = errorData.detail;
+        if (!response.ok || !data || data.success !== true) {
+            showCartError(
+                data?.message ||
+                data?.detail ||
+                i18n.error_checkout
+            );
 
-                } else if (typeof errorData?.message === "string") {
-                    message = errorData.message;
-
-                } else if (
-                    Array.isArray(errorData?.detail) &&
-                    errorData.detail.length
-                ) {
-                    message = errorData.detail
-                        .map(
-                            item =>
-                                item.msg ||
-                                item.message ||
-                                String(item)
-                        )
-                        .join(", ");
-                }
-
-            } catch (error) {
-                console.error(
-                    "Не удалось прочитать ответ:",
-                    error
-                );
-            }
-
-            throw new Error(message);
+            return;
         }
 
         window.location.href =
@@ -1763,21 +1734,20 @@ checkoutButton.addEventListener("click", async () => {
     } catch (error) {
         console.error("CHECKOUT ERROR:", error);
 
-        checkoutError.textContent =
-            error.message || i18n.error_checkout;
-
-        checkoutError.style.display = "block";
+        showCartError(
+            error.message || i18n.error_checkout
+        );
 
     } finally {
         isSubmitting = false;
+        checkoutRequested = false;
 
-        checkoutButton.disabled = getCart().length === 0;
         checkoutButton.textContent = i18n.checkout_button;
+        checkoutButton.disabled = getCart().length === 0;
     }
 });
 
 updateInterface();
-
 </script>
 </body>
 </html>

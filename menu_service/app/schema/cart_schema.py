@@ -9,6 +9,9 @@ class CartAction(str, Enum):
     REMOVE = "remove"
     CLEAR = "clear"
 
+class CartItem(BaseModel):
+    dish_id: int
+    quantity: int
 
 class CartUpdateRequest(BaseModel):
     client_id: UUID
@@ -16,7 +19,7 @@ class CartUpdateRequest(BaseModel):
     action: CartAction
     dish_id: int | None = None
     quantity: int | None = None
-    cart_items: list["CartItem"] | None = None
+    cart_items: list[CartItem] | None = None
 
     @model_validator(mode="after")
     def validate_action(self):
@@ -31,7 +34,5 @@ class CartUpdateRequest(BaseModel):
         return self
 
 
-class CartItem(BaseModel):
-    dish_id: int
-    quantity: int
+
 

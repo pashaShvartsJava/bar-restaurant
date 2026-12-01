@@ -1,4 +1,6 @@
 import uuid
+from datetime import timedelta, timezone, datetime
+from uuid import UUID
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -7,6 +9,7 @@ from typing import List
 from sqlalchemy.orm import selectinload
 
 from ..model.product import Product, Unit
+from ..model.cart_reservation import CartReservation, ReservationStatus
 from ..schema.cart_schema import CartUpdateRequest
 
 
@@ -49,5 +52,29 @@ class ProductRepository:
         self.db.add(new_product)
         await self.db.flush()
 
+    async def get_cart_reservation(self, client_id : UUID) -> CartReservation:
+        result = await self.db.execute(select(CartReservation).where(
+            CartReservation.client_id==client_id, CartReservation.status==ReservationStatus.PENDING))
+        return result.scalar_one_or_none()
+
+    async def create_cart(self, data: CartUpdateRequest) -> CartReservation:
+        new_cart_reservation = CartReservation(
+            client_id=data.client_id,
+            expires_at=datetime.now(timezone.utc) + timedelta(minutes=2),
+            products={}
+        )
+        self.db.add(new_cart_reservation)
+        await self.db.flush()
+        new_cart_reservation.products["items"] = data.cart_items
+        products_list = []
+        for dish in data.cart_items:
+            products_list.append(dish)
+        new_cart_reservation.products["products"] = products_list
+        await self.db.commit()
+        await self.db.refresh(new_cart_reservation)
+        return new_cart_reservation
+
     async def update_cart(self, data: CartUpdateRequest):
-        pass
+        cart_reservation = await self.get_cart_reservation(data.client_id)
+        if cart_reservation is None:
+            await self.create_cart(data)

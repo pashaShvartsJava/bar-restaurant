@@ -815,7 +815,8 @@ const CURRENCY_SYMBOL = "{{ currency_symbol }}";
 const CART_STORAGE_KEY = `restaurant_cart_${SLUG}`;
 const CART_SESSION_KEY = `restaurant_cart_session_${SLUG}`;
 
-const CART_UPDATE_URL = `/r/${SLUG}/menu/cart/update`;
+const CART_UPDATE_URL = `/menu/cart/update`;
+const CART_CREATE_ORDER_URL = `/menu/cart/create-order`;
 
 const cartSidebar = document.getElementById("cartSidebar");
 const cartButton = document.getElementById("cartButton");
@@ -906,6 +907,7 @@ function saveCart(cart) {
 }
 
 let cartActionQueue = Promise.resolve();
+let checkoutRequested = false;
 
 function queueCartAction(callback) {
     const task = cartActionQueue.then(callback);
@@ -1024,11 +1026,14 @@ function setDishQuantityLocal(dishId, quantity) {
 }
 
 async function changeDishQuantity(dishId, newQuantity) {
+    if (checkoutRequested) return;
+
     return queueCartAction(async () => {
+        if (checkoutRequested) return;
+
         clearFormError();
 
         const currentQuantity = getDishQuantity(dishId);
-
         const difference = newQuantity - currentQuantity;
 
         if (difference === 0) return;
@@ -1046,9 +1051,6 @@ async function changeDishQuantity(dishId, newQuantity) {
                 quantity: quantity
             });
 
-            // Изменяем локальную корзину только
-            // после успешного ответа сервера.
-
             setDishQuantityLocal(
                 dishId,
                 newQuantity
@@ -1065,7 +1067,11 @@ async function changeDishQuantity(dishId, newQuantity) {
 }
 
 async function clearCart() {
+    if (checkoutRequested) return;
+
     return queueCartAction(async () => {
+        if (checkoutRequested) return;
+
         const cart = getCart();
 
         if (cart.length === 0) return;
@@ -1092,6 +1098,8 @@ async function clearCart() {
 }
 
 function addToCart(dishId, amount = 1) {
+    if (checkoutRequested) return;
+
     const quantity = getDishQuantity(dishId);
 
     changeDishQuantity(
@@ -1103,6 +1111,8 @@ function addToCart(dishId, amount = 1) {
 }
 
 function removeFromCart(dishId) {
+    if (checkoutRequested) return;
+
     changeDishQuantity(dishId, 0);
 }
 
@@ -1258,9 +1268,7 @@ function renderCart() {
 
     cartContent.querySelectorAll("[data-cart-plus]").forEach(button => {
         button.addEventListener("click", () => {
-            const dishId = button.dataset.cartPlus;
-
-            addToCart(dishId);
+            addToCart(button.dataset.cartPlus);
         });
     });
 
@@ -1355,47 +1363,46 @@ checkoutButton.addEventListener("click", async () => {
 
     if (isSubmitting) return;
 
-    // Дожидаемся завершения всех изменений корзины.
-    await cartActionQueue;
-
-    const cart = getCart();
-
-    if (cart.length === 0) {
-        showFormError(i18n.error_cart_empty);
-        return;
-    }
-
-    const orderData = {
-        order_items: cart.map(item => ({
-            dish_id: Number(item.dish_id),
-            dish_name: item.dish_name,
-            price: Number(item.price),
-            quantity: Number(item.quantity),
-            is_drink: Boolean(item.is_drink),
-            recipe_data: Array.isArray(item.recipe_data)
-                ? item.recipe_data
-                : []
-        }))
-    };
-
     isSubmitting = true;
+    checkoutRequested = true;
     checkoutButton.disabled = true;
 
     try {
+        await cartActionQueue;
+
+        const cart = getCart();
+
+        if (cart.length === 0) {
+            showFormError(i18n.error_cart_empty);
+            return;
+        }
+
         const response = await apiFetch(
-            `/r/${SLUG}/orders/create`,
+            CART_CREATE_ORDER_URL,
             {
                 method: "POST",
                 headers: {
                     "Content-Type": "application/json"
                 },
-                body: JSON.stringify(orderData)
+                body: JSON.stringify({
+                    session_id: CART_SESSION_ID
+                })
             }
         );
 
-        if (!response.ok) {
+        let data;
+
+        try {
+            data = await response.json();
+        } catch {
+            data = null;
+        }
+
+        if (!response.ok || !data || data.success !== true) {
             showFormError(
-                await getResponseError(response)
+                data?.message ||
+                data?.detail ||
+                i18n.error_checkout
             );
 
             return;
@@ -1408,18 +1415,17 @@ checkoutButton.addEventListener("click", async () => {
         console.error("ORDER ERROR:", error);
 
         showFormError(
-            i18n.error_connection
+            error.message || i18n.error_connection
         );
 
     } finally {
         isSubmitting = false;
+        checkoutRequested = false;
         checkoutButton.disabled = false;
     }
 });
 
 updateInterface();
-
 </script>
-
 </body>
 </html>

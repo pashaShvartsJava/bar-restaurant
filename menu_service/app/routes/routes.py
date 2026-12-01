@@ -236,3 +236,10 @@ async def get_all_available_dishes(request : Request,
 async def update_cart(data: CartUpdateRequest, product_service : ProductService = Depends(get_product_service_dependency)):
     await product_service.update_cart(data)
 
+@router.post("/menu/cart/create-order")
+async def send_cart_data_to_order_service():
+    pass
+
+@router.post("/menu/cart/create-order/guest")
+async def send_cart_data_to_order_service_for_guest():
+    pass
