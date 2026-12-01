@@ -7,7 +7,6 @@ from sqlalchemy import select, or_, and_, func
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
-from ..dependencies.warehouse_dependency import send_recipe_data_to_wh_service_dto
 from ..models.delivery_address import DeliveryAddress
 from ..models.order_items import OrderItem
 from ..models.orders import Order, OrderStatus
@@ -107,7 +106,6 @@ class OrderRepository:
                     restaurant_id=restaurant_id
                 )
                 self.db.add(new_order_item)
-            await send_recipe_data_to_wh_service_dto(data, str(restaurant_id), new_order.order_number)
         await self.db.refresh(new_order)
         return new_order
 
@@ -150,7 +148,6 @@ class OrderRepository:
                     restaurant_id=restaurant_id
                 )
                 self.db.add(new_order_item)
-            await send_recipe_data_to_wh_service_dto(data, str(restaurant_id), new_order.order_number)
         await self.db.refresh(new_order)
         return new_order
 

@@ -132,16 +132,4 @@ async def edit_supply(request : Request,
     await service.fix_supply(supply_id, restaurant_id, quantity, reason)
     return RedirectResponse(url="/warehouse/supplies", status_code=303)
 
-@router.post("/warehouse/check_or_reserve_products_from_warehouse")
-async def check_or_reserve_products_from_warehouse(restaurant_id : str,
-                                                   order_number : str,
-                                                   data : ListOrderDTO | ListOrderGuestDTO,
-                                                   service : ReservedProductsService = Depends(get_reserved_products_service_dependency),
-                                                   internal_token : str = Header(..., alias="internal_token")):
-    await verify_internal_token(internal_token)
-    result = await service.create_reserved_products(uuid.UUID(restaurant_id), data, order_number)
-    if result.get("message") == "InsufficientStockProductsError":
-        raise HTTPException(status_code=409, detail="Недостаточно продуктов для создания заказа")
-    return result.get("message")
-
 

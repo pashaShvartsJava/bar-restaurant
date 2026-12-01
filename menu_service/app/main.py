@@ -8,7 +8,7 @@ from fastapi import FastAPI, Request, HTTPException
 from fastapi.staticfiles import StaticFiles
 from starlette.responses import RedirectResponse, JSONResponse
 
-from .broker.consumer import AddProductConsumer
+from .broker.consumer import AddProductConsumer, AddProductQuantityConsumer
 from .broker.instance import rabbitmq
 from .routes.routes import templates, router as admin_router
 
@@ -51,14 +51,18 @@ templates.env.globals["trans"] = trans
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     await rabbitmq.connect()
-    consumer = AddProductConsumer(rabbitmq)
-    consumer_task = asyncio.create_task(consumer.consume())
+    consumer1 = AddProductConsumer(rabbitmq)
+    consumer_task1 = asyncio.create_task(consumer1.consume())
+    consumer2 = AddProductQuantityConsumer(rabbitmq)
+    consumer_task2 = asyncio.create_task(consumer2.consume())
     try:
         yield
     finally:
-        consumer_task.cancel()
+        consumer_task1.cancel()
+        consumer_task2.cancel()
         try:
-            await consumer_task
+            await consumer_task1
+            await consumer_task2
         except asyncio.CancelledError:
             pass
         await rabbitmq.close()

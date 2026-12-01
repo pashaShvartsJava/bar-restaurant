@@ -6,6 +6,7 @@ from fastapi import APIRouter, Request, Depends, Form, UploadFile, File, HTTPExc
 from starlette.responses import HTMLResponse, RedirectResponse
 from starlette.templating import Jinja2Templates
 
+from ..schema.cart_schema import CartUpdateRequest, CartItem
 from ..schema.recipe_schema import RecipeCreate
 from ..security.internal_security import verify_internal_token
 from ..security.role.role import IdentityRole
@@ -230,4 +231,8 @@ async def get_all_available_dishes(request : Request,
     await verify_restaurant_status(restaurant.status)
     all_available_dishes = await service.get_all_available_dishes(restaurant_id)
     return all_available_dishes
+
+@router.post("/menu/cart/update")
+async def update_cart(data: CartUpdateRequest, product_service : ProductService = Depends(get_product_service_dependency)):
+    await product_service.update_cart(data)
 

@@ -11,6 +11,7 @@ class RabbitMQ:
         self.channel = None
         self.exchange = None
         self.add_product_queue = None
+        self.add_product_quantity_queue = None
 
     async def connect(self):
         while True:
@@ -29,6 +30,9 @@ class RabbitMQ:
         self.exchange = await self.channel.declare_exchange("product_exchange", aio_pika.ExchangeType.DIRECT, durable=True)
         self.add_product_queue = await self.channel.declare_queue("add_product_queue", durable=True)
         await self.add_product_queue.bind(self.exchange, routing_key="add_product_routing_key")
+
+        self.add_product_quantity_queue = await self.channel.declare_queue("add_product_quantity_queue", durable=True)
+        await self.add_product_quantity_queue.bind(self.exchange, routing_key="add_product_quantity_routing_key")
 
 
     async def close(self):

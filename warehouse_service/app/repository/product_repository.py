@@ -111,7 +111,22 @@ class ProductRepository:
             if found_product.is_active is False:
                 found_product.is_active = True
             self.db.add(new_supply)
+            await self.create_outbox_add_product_quantity_in_menu(product_id, restaurant_id, quantity)
         await self.db.refresh(new_supply)
+
+    async def create_outbox_add_product_quantity_in_menu(self, product_id : int, restaurant_id: UUID, quantity : Decimal) -> OutboxEvent:
+        new_outbox_event = OutboxEvent(
+            event_type="AddProductQuantityEvent",
+            payload={
+                "quantity": quantity,
+                "restaurant_id": str(restaurant_id),
+                "product_id": product_id
+            },
+            event_id=str(uuid.uuid4())
+        )
+        self.db.add(new_outbox_event)
+        await self.db.flush()
+        return new_outbox_event
 
     async def fix_supply(self, supply_id : int, restaurant_id : UUID, quantity : Decimal, reason : str):
         async with self.db.begin():
