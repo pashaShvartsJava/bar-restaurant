@@ -24,3 +24,4 @@ class CartReservation(Base):
     expires_at = Column(DateTime(timezone=True), nullable=False)
     created_at = Column(DateTime(timezone=True), nullable=False, server_default=func.now())
     updated_at = Column(DateTime(timezone=True), nullable=False, server_default=func.now(),onupdate=func.now())
+    restaurant_id = Column(UUID(as_uuid=True), nullable=False, index=True)

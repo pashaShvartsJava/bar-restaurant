@@ -33,6 +33,10 @@ class CartUpdateRequest(BaseModel):
                 raise ValueError("dish_id and quantity must be omitted for clear")
         return self
 
+class CartCheckoutRequest(BaseModel):
+    client_id: UUID
+    event_id: UUID
+
 
 
 

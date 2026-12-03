@@ -4,7 +4,7 @@ from typing import Annotated
 
 import httpx
 from fastapi import APIRouter, Request, Depends, Header, HTTPException, Form
-from starlette.responses import RedirectResponse
+from starlette.responses import RedirectResponse, JSONResponse
 from starlette.templating import Jinja2Templates
 
 from ..dependencies.dependencies import get_order_service_dependency, get_restaurant_dependency, \
@@ -93,8 +93,8 @@ async def make_order(request : Request,
         else:
             total_food_sum += item.price * item.quantity
     percentage = await get_restaurant_percentage_commission(restaurant.id)
-    await service.create_order(data, client_id, restaurant.id, total_drink_sum, total_food_sum, percentage)
-    return RedirectResponse(url=f"/r/{slug}/users/confirm_address", status_code=303)
+    order = await service.create_order(data, client_id, restaurant.id, total_drink_sum, total_food_sum, percentage)
+    return JSONResponse(status_code=201, content={"order_id": order.id})
 
 @router.post("/r/{slug}/orders/create/guest")
 async def make_order_for_guest(data : ListOrderGuestDTO, slug : str, service : OrderService = Depends(get_order_service_dependency)):
@@ -110,8 +110,8 @@ async def make_order_for_guest(data : ListOrderGuestDTO, slug : str, service : O
         else:
             total_food_sum += item.price * item.quantity
     percentage = await get_restaurant_percentage_commission(restaurant.id)
-    await service.create_order_for_guest(data, "", None, restaurant.id, total_drink_sum, total_food_sum, percentage)
-    return RedirectResponse(url=f"/r/{slug}/orders/confirm_address/guest", status_code=303)
+    order = await service.create_order_for_guest(data, "", None, restaurant.id, total_drink_sum, total_food_sum, percentage)
+    return JSONResponse(status_code=201, content={"order_id": order.id})
 
 @router.get("/r/{slug}/orders/confirm_address/guest")
 async def confirm_address(request : Request, slug : str):

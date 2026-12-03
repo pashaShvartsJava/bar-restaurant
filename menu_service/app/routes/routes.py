@@ -6,7 +6,7 @@ from fastapi import APIRouter, Request, Depends, Form, UploadFile, File, HTTPExc
 from starlette.responses import HTMLResponse, RedirectResponse
 from starlette.templating import Jinja2Templates
 
-from ..schema.cart_schema import CartUpdateRequest, CartItem
+from ..schema.cart_schema import CartUpdateRequest, CartItem, CartCheckoutRequest
 from ..schema.recipe_schema import RecipeCreate
 from ..security.internal_security import verify_internal_token
 from ..security.role.role import IdentityRole
@@ -232,14 +232,39 @@ async def get_all_available_dishes(request : Request,
     all_available_dishes = await service.get_all_available_dishes(restaurant_id)
     return all_available_dishes
 
-@router.post("/menu/cart/update")
-async def update_cart(data: CartUpdateRequest, product_service : ProductService = Depends(get_product_service_dependency)):
-    await product_service.update_cart(data)
+@router.post("/r/{slug}/menu/cart/update")
+async def update_cart(slug: str,
+                      data: CartUpdateRequest,
+                      product_service : ProductService = Depends(get_product_service_dependency)):
+    restaurant = await get_restaurant_dependency(slug)
+    await verify_restaurant_status(restaurant.status)
+    await product_service.update_cart(data, restaurant.id)
 
-@router.post("/menu/cart/create-order")
-async def send_cart_data_to_order_service():
-    pass
+@router.post("/r/{slug}/menu/cart/create-order")
+async def send_cart_data_to_order_service(request : Request,
+                                          slug : str,
+                                          data: CartCheckoutRequest,
+                                          product_service=Depends(get_product_service_dependency)):
+    await verify_csrf(request)
+    payload = get_payload(request)
+    required_roles(IdentityRole.USER, payload=payload)
+    restaurant = await get_restaurant_dependency(slug)
+    await verify_restaurant_status(restaurant.status)
+    if not restaurant.accepts_delivery:
+        raise HTTPException(403, "This establishment doesn't delivery service.")
+    await product_service.checkout_cart(data, restaurant.id, slug, is_guest=False)
+    return RedirectResponse(url=f"/r/{slug}/orders/confirm_address", status_code=303)
 
-@router.post("/menu/cart/create-order/guest")
-async def send_cart_data_to_order_service_for_guest():
-    pass
+
+
+@router.post("/r/{slug}/menu/cart/create-order/guest")
+async def send_cart_data_to_order_service_for_guest(request : Request,
+                                                    slug: str,
+                                                    data: CartCheckoutRequest,
+                                                    product_service=Depends(get_product_service_dependency)):
+    restaurant = await get_restaurant_dependency(slug)
+    await verify_restaurant_status(restaurant.status)
+    if not restaurant.accepts_delivery:
+        raise HTTPException(403, "This establishment doesn't delivery service.")
+    await product_service.checkout_cart(data, restaurant.id, slug, is_guest=True)
+    return RedirectResponse(url=f"/r/{slug}/orders/confirm_address/guest", status_code=303)

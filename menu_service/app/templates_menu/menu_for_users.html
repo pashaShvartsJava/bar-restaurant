@@ -815,8 +815,8 @@ const CURRENCY_SYMBOL = "{{ currency_symbol }}";
 const CART_STORAGE_KEY = `restaurant_cart_${SLUG}`;
 const CART_SESSION_KEY = `restaurant_cart_session_${SLUG}`;
 
-const CART_UPDATE_URL = `/menu/cart/update`;
-const CART_CREATE_ORDER_URL = `/menu/cart/create-order`;
+const CART_UPDATE_URL = `/r/${SLUG}/menu/cart/update`;
+const CART_CREATE_ORDER_URL = `/r/${SLUG}/menu/cart/create-order`;
 
 const cartSidebar = document.getElementById("cartSidebar");
 const cartButton = document.getElementById("cartButton");
@@ -834,11 +834,7 @@ function getCartSessionId() {
 
     if (!sessionId) {
         sessionId = crypto.randomUUID();
-
-        localStorage.setItem(
-            CART_SESSION_KEY,
-            sessionId
-        );
+        localStorage.setItem(CART_SESSION_KEY, sessionId);
     }
 
     return sessionId;
@@ -867,9 +863,7 @@ async function getResponseError(response) {
         }
 
         if (data && Array.isArray(data.detail)) {
-            return data.detail
-                .map(error => error.msg)
-                .join(", ");
+            return data.detail.map(error => error.msg).join(", ");
         }
 
         if (data && typeof data.message === "string") {
@@ -900,10 +894,7 @@ function getCart() {
 }
 
 function saveCart(cart) {
-    localStorage.setItem(
-        CART_STORAGE_KEY,
-        JSON.stringify(cart)
-    );
+    localStorage.setItem(CART_STORAGE_KEY, JSON.stringify(cart));
 }
 
 let cartActionQueue = Promise.resolve();
@@ -911,9 +902,7 @@ let checkoutRequested = false;
 
 function queueCartAction(callback) {
     const task = cartActionQueue.then(callback);
-
     cartActionQueue = task.catch(() => {});
-
     return task;
 }
 
@@ -927,25 +916,21 @@ async function sendCartAction(payload) {
             },
             body: JSON.stringify({
                 ...payload,
-                session_id: CART_SESSION_ID,
+                client_id: CART_SESSION_ID,
                 event_id: crypto.randomUUID()
             })
         }
     );
 
     if (!response.ok) {
-        throw new Error(
-            await getResponseError(response)
-        );
+        throw new Error(await getResponseError(response));
     }
 
     return response;
 }
 
 function getDishElement(dishId) {
-    return document.querySelector(
-        `.dish[data-dish-id="${dishId}"]`
-    );
+    return document.querySelector(`.dish[data-dish-id="${dishId}"]`);
 }
 
 function getDishData(dishId) {
@@ -956,9 +941,7 @@ function getDishData(dishId) {
     let recipeData = [];
 
     try {
-        recipeData = JSON.parse(
-            dish.dataset.dishRecipe || "[]"
-        );
+        recipeData = JSON.parse(dish.dataset.dishRecipe || "[]");
 
         if (!Array.isArray(recipeData)) {
             recipeData = [];
@@ -977,6 +960,25 @@ function getDishData(dishId) {
         is_drink: dish.dataset.dishIsDrink === "true",
         recipe_data: recipeData
     };
+}
+
+function getCartItemSnapshot(item) {
+    if (
+        item &&
+        item.price != null &&
+        item.dish_name != null
+    ) {
+        return {
+            id: Number(item.dish_id),
+            name: item.dish_name,
+            price: Number(item.price),
+            image: item.image || "",
+            is_drink: !!item.is_drink,
+            recipe_data: Array.isArray(item.recipe_data) ? item.recipe_data : []
+        };
+    }
+
+    return getDishData(item.dish_id);
 }
 
 function getDishQuantity(dishId) {
@@ -1038,10 +1040,7 @@ async function changeDishQuantity(dishId, newQuantity) {
 
         if (difference === 0) return;
 
-        const action = difference > 0
-            ? "add"
-            : "remove";
-
+        const action = difference > 0 ? "add" : "remove";
         const quantity = Math.abs(difference);
 
         try {
@@ -1051,17 +1050,11 @@ async function changeDishQuantity(dishId, newQuantity) {
                 quantity: quantity
             });
 
-            setDishQuantityLocal(
-                dishId,
-                newQuantity
-            );
+            setDishQuantityLocal(dishId, newQuantity);
 
         } catch (error) {
             console.error("CART UPDATE ERROR:", error);
-
-            showFormError(
-                error.message || i18n.error_connection
-            );
+            showFormError(error.message || i18n.error_connection);
         }
     });
 }
@@ -1079,20 +1072,14 @@ async function clearCart() {
         clearFormError();
 
         try {
-            await sendCartAction({
-                action: "clear"
-            });
+            await sendCartAction({ action: "clear" });
 
             localStorage.removeItem(CART_STORAGE_KEY);
-
             updateInterface();
 
         } catch (error) {
             console.error("CART CLEAR ERROR:", error);
-
-            showFormError(
-                error.message || i18n.error_connection
-            );
+            showFormError(error.message || i18n.error_connection);
         }
     });
 }
@@ -1101,18 +1088,12 @@ function addToCart(dishId, amount = 1) {
     if (checkoutRequested) return;
 
     const quantity = getDishQuantity(dishId);
-
-    changeDishQuantity(
-        dishId,
-        quantity + amount
-    );
-
+    changeDishQuantity(dishId, quantity + amount);
     openCart();
 }
 
 function removeFromCart(dishId) {
     if (checkoutRequested) return;
-
     changeDishQuantity(dishId, 0);
 }
 
@@ -1122,14 +1103,13 @@ function getTotalQuantity() {
         0
     );
 }
-
 function getTotalPrice() {
     return getCart().reduce((total, item) => {
-        const dish = getDishData(item.dish_id);
+        const snapshot = getCartItemSnapshot(item);
 
-        if (!dish) return total;
+        if (!snapshot) return total;
 
-        return total + dish.price * Number(item.quantity);
+        return total + snapshot.price * Number(item.quantity);
     }, 0);
 }
 
@@ -1157,9 +1137,7 @@ function getItemsText(number) {
 
 function updateDishQuantities() {
     document.querySelectorAll(".quantity-value").forEach(element => {
-        element.textContent = getDishQuantity(
-            element.dataset.quantityId
-        );
+        element.textContent = getDishQuantity(element.dataset.quantityId);
     });
 }
 
@@ -1167,15 +1145,8 @@ function updateCartHeader() {
     const totalQuantity = getTotalQuantity();
 
     cartBadge.textContent = totalQuantity;
-
-    cartBadge.classList.toggle(
-        "visible",
-        totalQuantity > 0
-    );
-
-    cartHeaderCount.textContent = getItemsText(
-        totalQuantity
-    );
+    cartBadge.classList.toggle("visible", totalQuantity > 0);
+    cartHeaderCount.textContent = getItemsText(totalQuantity);
 }
 
 function escapeHTML(value) {
@@ -1205,38 +1176,31 @@ function renderCart() {
     cartContent.innerHTML = "";
 
     cart.forEach(item => {
-        const dish = getDishData(item.dish_id);
+        const snapshot = getCartItemSnapshot(item);
 
-        if (!dish) return;
+        if (!snapshot) return;
 
         const quantity = Number(item.quantity);
-        const itemTotal = dish.price * quantity;
+        const itemTotal = snapshot.price * quantity;
 
         const cartItem = document.createElement("div");
-
         cartItem.className = "cart-item";
 
-        const imageHTML = dish.image
-            ? `<img src="${escapeHTML(dish.image)}"
-                    alt="${escapeHTML(dish.name)}"
+        const imageHTML = snapshot.image
+            ? `<img src="${escapeHTML(snapshot.image)}"
+                    alt="${escapeHTML(snapshot.name)}"
                     class="cart-item-image">`
-            : `<div class="cart-item-no-image">
-                    ${i18n.no_photo_short}
-               </div>`;
+            : `<div class="cart-item-no-image">${i18n.no_photo_short}</div>`;
 
         cartItem.innerHTML = `
             ${imageHTML}
 
             <div class="cart-item-info">
-                <div class="cart-item-name">
-                    ${escapeHTML(dish.name)}
-                </div>
+                <div class="cart-item-name">${escapeHTML(snapshot.name)}</div>
 
                 <div class="cart-item-price">
                     ${quantity} ×
-                    <strong>
-                        ${dish.price.toFixed(2)} ${CURRENCY_SYMBOL}
-                    </strong>
+                    <strong>${snapshot.price.toFixed(2)} ${CURRENCY_SYMBOL}</strong>
                     <br>
                     ${itemTotal.toFixed(2)} ${CURRENCY_SYMBOL}
                 </div>
@@ -1244,20 +1208,14 @@ function renderCart() {
 
             <div class="cart-item-controls">
                 <div class="cart-quantity">
-                    <button type="button"
-                            data-cart-minus="${dish.id}">−</button>
-
-                    <span class="cart-quantity-value">
-                        ${quantity}
-                    </span>
-
-                    <button type="button"
-                            data-cart-plus="${dish.id}">+</button>
+                    <button type="button" data-cart-minus="${snapshot.id}">−</button>
+                    <span class="cart-quantity-value">${quantity}</span>
+                    <button type="button" data-cart-plus="${snapshot.id}">+</button>
                 </div>
 
                 <button type="button"
                         class="cart-item-remove"
-                        data-cart-remove="${dish.id}">
+                        data-cart-remove="${snapshot.id}">
                     ${i18n.remove}
                 </button>
             </div>
@@ -1275,19 +1233,13 @@ function renderCart() {
     cartContent.querySelectorAll("[data-cart-minus]").forEach(button => {
         button.addEventListener("click", () => {
             const dishId = button.dataset.cartMinus;
-
-            changeDishQuantity(
-                dishId,
-                getDishQuantity(dishId) - 1
-            );
+            changeDishQuantity(dishId, getDishQuantity(dishId) - 1);
         });
     });
 
     cartContent.querySelectorAll("[data-cart-remove]").forEach(button => {
         button.addEventListener("click", () => {
-            removeFromCart(
-                button.dataset.cartRemove
-            );
+            removeFromCart(button.dataset.cartRemove);
         });
     });
 }
@@ -1299,6 +1251,17 @@ function updateInterface() {
 
     cartTotalPrice.textContent =
         `${getTotalPrice().toFixed(2)} ${CURRENCY_SYMBOL}`;
+
+    const isEmpty = getCart().length === 0;
+    checkoutButton.disabled = isEmpty || isSubmitting;
+
+    if (isEmpty) {
+        checkoutButton.style.opacity = "0.5";
+        checkoutButton.style.pointerEvents = "none";
+    } else {
+        checkoutButton.style.opacity = "";
+        checkoutButton.style.pointerEvents = "";
+    }
 }
 
 function openCart() {
@@ -1324,11 +1287,7 @@ document.querySelectorAll(".quantity-plus").forEach(button => {
 document.querySelectorAll(".quantity-minus").forEach(button => {
     button.addEventListener("click", () => {
         const dishId = button.dataset.dishId;
-
-        changeDishQuantity(
-            dishId,
-            getDishQuantity(dishId) - 1
-        );
+        changeDishQuantity(dishId, getDishQuantity(dishId) - 1);
     });
 });
 
@@ -1339,9 +1298,7 @@ document.querySelectorAll(".remove-dish").forEach(button => {
 });
 
 cartButton.addEventListener("click", () => {
-    cartSidebar.classList.contains("open")
-        ? closeCart()
-        : openCart();
+    cartSidebar.classList.contains("open") ? closeCart() : openCart();
 });
 
 cartClose.addEventListener("click", closeCart);
@@ -1357,11 +1314,12 @@ document.addEventListener("keydown", event => {
 });
 
 let isSubmitting = false;
+let orderCreated = false;
 
 checkoutButton.addEventListener("click", async () => {
     clearFormError();
 
-    if (isSubmitting) return;
+    if (isSubmitting || orderCreated) return;
 
     isSubmitting = true;
     checkoutRequested = true;
@@ -1385,7 +1343,8 @@ checkoutButton.addEventListener("click", async () => {
                     "Content-Type": "application/json"
                 },
                 body: JSON.stringify({
-                    session_id: CART_SESSION_ID
+                    client_id: CART_SESSION_ID,
+                    event_id: crypto.randomUUID()
                 })
             }
         );
@@ -1404,24 +1363,26 @@ checkoutButton.addEventListener("click", async () => {
                 data?.detail ||
                 i18n.error_checkout
             );
-
             return;
         }
+        orderCreated = true;
 
-        window.location.href =
-            `/r/${SLUG}/users/confirm_address`;
+        localStorage.removeItem(CART_STORAGE_KEY);
+        updateInterface();
+
+        window.location.href = `/r/${SLUG}/users/confirm_address`;
 
     } catch (error) {
         console.error("ORDER ERROR:", error);
-
-        showFormError(
-            error.message || i18n.error_connection
-        );
+        showFormError(error.message || i18n.error_connection);
 
     } finally {
         isSubmitting = false;
-        checkoutRequested = false;
-        checkoutButton.disabled = false;
+
+        if (!orderCreated) {
+            checkoutRequested = false;
+            checkoutButton.disabled = getCart().length === 0;
+        }
     }
 });
 
